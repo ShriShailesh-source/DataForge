@@ -70,7 +70,9 @@ async function analyzeFile() {
 
     statusEl.textContent = 'Dataset uploaded. Running analysis...';
 
-    const analyzeResponse = await fetch(`http://127.0.0.1:8000/analyze?file_name=${encodeURIComponent(uploadData.file_name)}`);
+    const analyzeResponse = await fetch(`http://127.0.0.1:8000/analyze?file_name=${encodeURIComponent(uploadData.file_name)}`, {
+      method: 'POST',
+    });
     const analyzeData = await analyzeResponse.json();
     if (!analyzeResponse.ok) {
       throw new Error(analyzeData.detail || 'Analysis failed');

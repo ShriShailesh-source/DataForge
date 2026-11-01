@@ -58,7 +58,7 @@ async def upload_dataset(file: UploadFile = File(...)) -> dict[str, Any]:
 
 @router.post("/analyze")
 async def analyze_dataset(file_name: str) -> dict[str, Any]:
-    dataset_path = Path("datasets") / file_name
+    dataset_path = DATASET_DIR / file_name
     if not dataset_path.exists():
         raise HTTPException(status_code=404, detail="Dataset not found")
 
@@ -71,7 +71,8 @@ async def analyze_dataset(file_name: str) -> dict[str, Any]:
     cleaned = clean_dataset(df, remove_duplicates=True, fill_missing=True)
 
     return {
-        "dataset": result,
+        # The loader's internal DataFrame is used for processing but is not JSON serializable.
+        "dataset": {key: value for key, value in result.items() if key != "dataframe"},
         "profiling": profile,
         "quality": quality,
         "eda": eda,
