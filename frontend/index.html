@@ -9,6 +9,9 @@
       .card { background: white; border-radius: 10px; padding: 1.5rem; margin-bottom: 1rem; box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
       button { background: #2563eb; color: white; border: none; padding: 0.75rem 1rem; border-radius: 6px; cursor: pointer; }
       pre { background: #111827; color: #e5e7eb; padding: 1rem; border-radius: 8px; overflow-x: auto; }
+      table { width: 100%; border-collapse: collapse; margin: 1rem 0; background: white; }
+      th, td { border: 1px solid #d1d5db; padding: 0.65rem; text-align: left; }
+      th { background: #f3f4f6; }
     </style>
   </head>
   <body>
@@ -33,6 +36,14 @@
     <div class="card">
       <h2>Report output</h2>
       <pre id="report-output">{}</pre>
+    </div>
+
+    <div class="card">
+      <h2>Phase 2 · ML Benchmark</h2>
+      <label for="target-column">Target (optional):</label>
+      <input id="target-column" type="text" placeholder="Automatic detection" />
+      <button id="phase2-button">Run Phase 2</button>
+      <div id="phase2-output">Run Phase 1 analysis, then start Phase 2.</div>
     </div>
 
     <script src="app.js"></script>

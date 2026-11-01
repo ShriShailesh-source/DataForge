@@ -48,5 +48,6 @@ def generate_report(df: pd.DataFrame) -> dict[str, Any]:
         "eda_visualizations": eda["charts"],
         "cleaning_transformation_log": cleaned["transformation_log"],
         "key_observations": key_observations,
+        "phase2": None,
     }
     return report
