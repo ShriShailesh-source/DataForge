@@ -1,0 +1,509 @@
+{
+  "schema_version": 1,
+  "environment": {
+    "python": "3.14.7",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "scikit_learn": "1.9.1",
+    "pandas": "3.0.5",
+    "numpy": "2.5.2"
+  },
+  "methodology": {
+    "seed": 42,
+    "datasets": "scikit-learn built-in breast cancer classification and diabetes regression datasets; loaded locally without external downloads",
+    "split": "80/20 held-out test split, random_state=seed; classification is stratified",
+    "preprocessing": "DataForge's existing train-only median imputation and standard scaling for numeric features; most-frequent imputation and one-hot encoding for categorical features",
+    "model_selection": "Existing three baseline model families selected using 5-fold shuffled cross-validation on training rows; test metrics reported only for selected model",
+    "global_importance": "5-repeat grouped permutation importance on held-out test rows using weighted F1 for classification and negative RMSE scoring for regression",
+    "explanation_stability": "Grouped permutation feature rankings across 3 matched validation folds; reports pairwise Spearman rank correlation, top-5 overlap, and per-feature rank variation",
+    "runtime": "Wall-clock seconds measured in-process; machine, OS, BLAS/OpenMP runtime, and current software versions affect timings",
+    "limitations": [
+      "These are small, curated teaching datasets; they do not represent the range, scale, drift, missingness, or data collection issues of production datasets.",
+      "Results are one seeded split and one benchmark configuration, not evidence of generalization to all real-world datasets.",
+      "Permutation importance and rank stability are model- and sample-dependent; correlation can redistribute feature importance.",
+      "The diabetes dataset has only 442 rows; performance and explanation estimates have substantial sampling uncertainty."
+    ]
+  },
+  "results": [
+    {
+      "dataset": "sklearn_breast_cancer",
+      "source": "sklearn.datasets.load_breast_cancer",
+      "rows": 569,
+      "features": 30,
+      "target": "target",
+      "status": "complete",
+      "seed": 42,
+      "selected_model": "Logistic Regression",
+      "problem_type": "binary_classification",
+      "test_metrics": {
+        "accuracy": 0.9824561403508771,
+        "precision_weighted": 0.9824561403508771,
+        "recall_weighted": 0.9824561403508771,
+        "f1_weighted": 0.9824561403508771
+      },
+      "cross_validation": {
+        "mean": 0.9779723127493465,
+        "std": 0.009883949582361976,
+        "folds": 5,
+        "metric": "f1_weighted"
+      },
+      "global_feature_importance": [
+        {
+          "feature": "worst smoothness",
+          "mean": 0.03670017527282217,
+          "std": 0.01290196271858251,
+          "rank": 1
+        },
+        {
+          "feature": "worst texture",
+          "mean": 0.03316759472030795,
+          "std": 0.0038901765492161565,
+          "rank": 2
+        },
+        {
+          "feature": "radius error",
+          "mean": 0.02773494751159309,
+          "std": 0.011240067503185337,
+          "rank": 3
+        },
+        {
+          "feature": "area error",
+          "mean": 0.026020985638523,
+          "std": 0.006102500855195491,
+          "rank": 4
+        },
+        {
+          "feature": "worst radius",
+          "mean": 0.024376488768464277,
+          "std": 0.014179703915030024,
+          "rank": 5
+        },
+        {
+          "feature": "worst concavity",
+          "mean": 0.020888518008572367,
+          "std": 0.013182656089395043,
+          "rank": 6
+        },
+        {
+          "feature": "worst area",
+          "mean": 0.02086244393005705,
+          "std": 0.013175834151486397,
+          "rank": 7
+        },
+        {
+          "feature": "mean concavity",
+          "mean": 0.020834129151356896,
+          "std": 0.00774270664956736,
+          "rank": 8
+        },
+        {
+          "feature": "worst concave points",
+          "mean": 0.017392930719157505,
+          "std": 0.013757523403892587,
+          "rank": 9
+        },
+        {
+          "feature": "mean smoothness",
+          "mean": 0.017376840707032513,
+          "std": 0.006122502640969784,
+          "rank": 10
+        },
+        {
+          "feature": "mean concave points",
+          "mean": 0.01566588628671948,
+          "std": 0.011350141124219943,
+          "rank": 11
+        },
+        {
+          "feature": "concave points error",
+          "mean": 0.015648196484870324,
+          "std": 0.003879048089008494,
+          "rank": 12
+        },
+        {
+          "feature": "perimeter error",
+          "mean": 0.015623698023459087,
+          "std": 0.012843783280328697,
+          "rank": 13
+        },
+        {
+          "feature": "compactness error",
+          "mean": 0.012236964475578737,
+          "std": 0.004771706679689301,
+          "rank": 14
+        },
+        {
+          "feature": "mean perimeter",
+          "mean": 0.010469021560542923,
+          "std": 0.007308396207182698,
+          "rank": 15
+        },
+        {
+          "feature": "worst perimeter",
+          "mean": 0.008759372722220982,
+          "std": 0.008771974763479731,
+          "rank": 16
+        },
+        {
+          "feature": "texture error",
+          "mean": 0.008718821296410795,
+          "std": 0.01233999881085497,
+          "rank": 17
+        },
+        {
+          "feature": "worst fractal dimension",
+          "mean": 0.008709144312859407,
+          "std": 0.0,
+          "rank": 18
+        },
+        {
+          "feature": "mean area",
+          "mean": 0.008681828033311412,
+          "std": 0.012274553663831561,
+          "rank": 19
+        },
+        {
+          "feature": "mean radius",
+          "mean": 0.006978325564216403,
+          "std": 0.009553428023079616,
+          "rank": 20
+        },
+        {
+          "feature": "mean symmetry",
+          "mean": 0.006967315450287526,
+          "std": 0.0038948477418818657,
+          "rank": 21
+        },
+        {
+          "feature": "smoothness error",
+          "mean": 0.006967315450287526,
+          "std": 0.0038948477418818657,
+          "rank": 22
+        },
+        {
+          "feature": "mean compactness",
+          "mean": 0.005225486587715644,
+          "std": 0.004770194796720927,
+          "rank": 23
+        },
+        {
+          "feature": "symmetry error",
+          "mean": 0.003483657725143763,
+          "std": 0.004770194796720927,
+          "rank": 24
+        },
+        {
+          "feature": "worst symmetry",
+          "mean": 0.003473445079697046,
+          "std": 0.014562625548415824,
+          "rank": 25
+        },
+        {
+          "feature": "mean texture",
+          "mean": 0.0017418288625718815,
+          "std": 0.003894847741881866,
+          "rank": 26
+        },
+        {
+          "feature": "fractal dimension error",
+          "mean": 0.0017418288625718815,
+          "std": 0.0038948477418818666,
+          "rank": 27
+        },
+        {
+          "feature": "mean fractal dimension",
+          "mean": 0.0,
+          "std": 0.0,
+          "rank": 28
+        },
+        {
+          "feature": "concavity error",
+          "mean": 0.0,
+          "std": 0.0,
+          "rank": 29
+        },
+        {
+          "feature": "worst compactness",
+          "mean": 0.0,
+          "std": 0.0,
+          "rank": 30
+        }
+      ],
+      "explanation_stability": {
+        "folds_evaluated": 3,
+        "pairwise_spearman_mean": 0.018316648127549146,
+        "pairwise_spearman_std": 0.22126670325104103,
+        "top_k_overlap_mean": 0.06666666666666667,
+        "top_k_overlap_std": 0.09428090415820635,
+        "rank_variation": {
+          "mean radius": {
+            "mean_rank": 13.666666666666666,
+            "std_rank": 6.79869268479038
+          },
+          "mean texture": {
+            "mean_rank": 13.666666666666666,
+            "std_rank": 5.557777333511022
+          },
+          "mean perimeter": {
+            "mean_rank": 10.333333333333334,
+            "std_rank": 7.93025150224688
+          },
+          "mean area": {
+            "mean_rank": 16.333333333333332,
+            "std_rank": 9.463379711052259
+          },
+          "mean smoothness": {
+            "mean_rank": 22.0,
+            "std_rank": 4.546060565661952
+          },
+          "mean compactness": {
+            "mean_rank": 15.666666666666666,
+            "std_rank": 10.530379332620875
+          },
+          "mean concavity": {
+            "mean_rank": 14.333333333333334,
+            "std_rank": 2.8674417556808756
+          },
+          "mean concave points": {
+            "mean_rank": 12.333333333333334,
+            "std_rank": 2.0548046676563256
+          },
+          "mean symmetry": {
+            "mean_rank": 23.0,
+            "std_rank": 4.546060565661952
+          },
+          "mean fractal dimension": {
+            "mean_rank": 19.333333333333332,
+            "std_rank": 4.9216076867444665
+          },
+          "radius error": {
+            "mean_rank": 10.666666666666666,
+            "std_rank": 9.741092797468305
+          },
+          "texture error": {
+            "mean_rank": 25.333333333333332,
+            "std_rank": 0.4714045207910317
+          },
+          "perimeter error": {
+            "mean_rank": 18.666666666666668,
+            "std_rank": 8.65383665716478
+          },
+          "area error": {
+            "mean_rank": 12.0,
+            "std_rank": 5.887840577551898
+          },
+          "smoothness error": {
+            "mean_rank": 18.0,
+            "std_rank": 1.632993161855452
+          },
+          "compactness error": {
+            "mean_rank": 9.0,
+            "std_rank": 0.816496580927726
+          },
+          "concavity error": {
+            "mean_rank": 19.666666666666668,
+            "std_rank": 4.9216076867444665
+          },
+          "concave points error": {
+            "mean_rank": 10.0,
+            "std_rank": 5.0990195135927845
+          },
+          "symmetry error": {
+            "mean_rank": 16.0,
+            "std_rank": 8.602325267042627
+          },
+          "fractal dimension error": {
+            "mean_rank": 20.333333333333332,
+            "std_rank": 9.428090415820632
+          },
+          "worst radius": {
+            "mean_rank": 17.333333333333332,
+            "std_rank": 9.463379711052259
+          },
+          "worst texture": {
+            "mean_rank": 6.666666666666667,
+            "std_rank": 4.189935029992179
+          },
+          "worst perimeter": {
+            "mean_rank": 12.333333333333334,
+            "std_rank": 11.897712198383164
+          },
+          "worst area": {
+            "mean_rank": 14.333333333333334,
+            "std_rank": 6.548960901462833
+          },
+          "worst smoothness": {
+            "mean_rank": 15.666666666666666,
+            "std_rank": 8.259674462242577
+          },
+          "worst compactness": {
+            "mean_rank": 25.666666666666668,
+            "std_rank": 4.0276819911981905
+          },
+          "worst concavity": {
+            "mean_rank": 6.666666666666667,
+            "std_rank": 4.4969125210773475
+          },
+          "worst concave points": {
+            "mean_rank": 8.0,
+            "std_rank": 5.0990195135927845
+          },
+          "worst symmetry": {
+            "mean_rank": 18.333333333333332,
+            "std_rank": 11.897712198383164
+          },
+          "worst fractal dimension": {
+            "mean_rank": 19.666666666666668,
+            "std_rank": 8.219218670625303
+          }
+        }
+      },
+      "runtime_seconds": {
+        "benchmark_including_model_selection": 0.996282,
+        "global_importance_and_stability": 1.603087,
+        "global_importance": 0.554842,
+        "stability": 1.040365
+      },
+      "dataset_sha256": "31d9ef5e091619aa2e970163522bffa9fbd9c173cd3ba0da1dbd0f8ab7900616"
+    },
+    {
+      "dataset": "sklearn_diabetes",
+      "source": "sklearn.datasets.load_diabetes",
+      "rows": 442,
+      "features": 10,
+      "target": "target",
+      "status": "complete",
+      "seed": 42,
+      "selected_model": "Ridge Regression",
+      "problem_type": "regression",
+      "test_metrics": {
+        "mae": 42.81199941834889,
+        "rmse": 53.7774540653439,
+        "r2": 0.45414652070698214
+      },
+      "cross_validation": {
+        "mean": 55.374175368673455,
+        "std": 2.3732060814135303,
+        "folds": 5,
+        "metric": "rmse"
+      },
+      "global_feature_importance": [
+        {
+          "feature": "s1",
+          "mean": 15.466572832972636,
+          "std": 0.4924718829594782,
+          "rank": 1
+        },
+        {
+          "feature": "s5",
+          "mean": 14.967522255502303,
+          "std": 4.41631539218417,
+          "rank": 2
+        },
+        {
+          "feature": "bmi",
+          "mean": 10.446747707174039,
+          "std": 3.2526840774054575,
+          "rank": 3
+        },
+        {
+          "feature": "s2",
+          "mean": 5.7476726548202155,
+          "std": 1.8567924713705262,
+          "rank": 4
+        },
+        {
+          "feature": "bp",
+          "mean": 3.2663684786598166,
+          "std": 2.50338072557338,
+          "rank": 5
+        },
+        {
+          "feature": "s4",
+          "mean": 3.243911694705443,
+          "std": 0.5582605030996246,
+          "rank": 6
+        },
+        {
+          "feature": "sex",
+          "mean": 2.550377529807895,
+          "std": 0.6099884720894447,
+          "rank": 7
+        },
+        {
+          "feature": "s3",
+          "mean": 0.6029919621171956,
+          "std": 0.2577245070705077,
+          "rank": 8
+        },
+        {
+          "feature": "s6",
+          "mean": 0.34962560974291534,
+          "std": 0.17545858792251792,
+          "rank": 9
+        },
+        {
+          "feature": "age",
+          "mean": -0.36470660415038336,
+          "std": 0.3452995700265596,
+          "rank": 10
+        }
+      ],
+      "explanation_stability": {
+        "folds_evaluated": 3,
+        "pairwise_spearman_mean": 0.9515151515151515,
+        "pairwise_spearman_std": 0.019793856507338805,
+        "top_k_overlap_mean": 1.0,
+        "top_k_overlap_std": 0.0,
+        "rank_variation": {
+          "age": {
+            "mean_rank": 9.333333333333334,
+            "std_rank": 0.9428090415820634
+          },
+          "sex": {
+            "mean_rank": 6.333333333333333,
+            "std_rank": 0.4714045207910317
+          },
+          "bmi": {
+            "mean_rank": 3.0,
+            "std_rank": 0.0
+          },
+          "bp": {
+            "mean_rank": 4.0,
+            "std_rank": 0.0
+          },
+          "s1": {
+            "mean_rank": 1.6666666666666667,
+            "std_rank": 0.4714045207910317
+          },
+          "s2": {
+            "mean_rank": 5.0,
+            "std_rank": 0.0
+          },
+          "s3": {
+            "mean_rank": 8.666666666666666,
+            "std_rank": 0.4714045207910317
+          },
+          "s4": {
+            "mean_rank": 6.666666666666667,
+            "std_rank": 0.4714045207910317
+          },
+          "s5": {
+            "mean_rank": 1.3333333333333333,
+            "std_rank": 0.4714045207910317
+          },
+          "s6": {
+            "mean_rank": 9.0,
+            "std_rank": 0.816496580927726
+          }
+        }
+      },
+      "runtime_seconds": {
+        "benchmark_including_model_selection": 0.901647,
+        "global_importance_and_stability": 0.355735,
+        "global_importance": 0.120113,
+        "stability": 0.230557
+      },
+      "dataset_sha256": "628ac10ad7a59a6d9929771095fd50c2e27084b1104a2ea53683b0273f6bf13b"
+    }
+  ]
+}

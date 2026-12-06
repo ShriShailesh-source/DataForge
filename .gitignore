@@ -7,3 +7,4 @@ __pycache__/
 *.log
 backend/.pytest_cache/
 .venv312/
+artifacts/

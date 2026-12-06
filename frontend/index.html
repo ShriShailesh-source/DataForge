@@ -8,6 +8,11 @@
       body { font-family: Arial, sans-serif; margin: 2rem; background: #f7f7f7; color: #1f2937; }
       .card { background: white; border-radius: 10px; padding: 1.5rem; margin-bottom: 1rem; box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
       button { background: #2563eb; color: white; border: none; padding: 0.75rem 1rem; border-radius: 6px; cursor: pointer; }
+      button:disabled { opacity: .5; cursor: not-allowed; }
+      .phase3-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
+      .phase3-results { overflow-x: auto; }
+      .phase3-results table { min-width: 36rem; }
+      .phase3-results p { line-height: 1.5; }
       pre { background: #111827; color: #e5e7eb; padding: 1rem; border-radius: 8px; overflow-x: auto; }
       table { width: 100%; border-collapse: collapse; margin: 1rem 0; background: white; }
       th, td { border: 1px solid #d1d5db; padding: 0.65rem; text-align: left; }
@@ -44,6 +49,23 @@
       <input id="target-column" type="text" placeholder="Automatic detection" />
       <button id="phase2-button">Run Phase 2</button>
       <div id="phase2-output">Run Phase 1 analysis, then start Phase 2.</div>
+    </div>
+
+    <div class="card" id="phase3-section">
+      <h2>Phase 3 · Explainability and decision analysis</h2>
+      <p id="phase3-run">Run Phase 2 to create a reproducible analysis run.</p>
+      <div class="phase3-actions">
+        <button id="global-importance-button" disabled>Global importance</button>
+        <button id="local-explanation-button" disabled>Explain row</button>
+        <button id="what-if-button" disabled>Run what-if</button>
+        <button id="ablation-button" disabled>Feature ablation</button>
+        <button id="stability-button" disabled>Explanation stability</button>
+      </div>
+      <label for="phase3-row">Held-out row index:</label>
+      <input id="phase3-row" type="number" min="0" value="0" />
+      <p>What-if edits use JSON feature names and values, for example: {"age": 40, "plan": "basic"}.</p>
+      <textarea id="what-if-changes" rows="3" style="width:100%">{}</textarea>
+      <div id="phase3-output" class="phase3-results">No Phase 3 run yet.</div>
     </div>
 
     <script src="app.js"></script>
