@@ -12,11 +12,14 @@ class Element {
     this.disabled = false;
     this.value = '0';
     this._text = '';
+    this.classList = { toggle: () => true, remove: () => {} };
   }
   set textContent(value) { this._text = String(value); this.children = []; }
   get textContent() { return this._text + this.children.map(child => child.textContent).join(''); }
   get childElementCount() { return this.children.length; }
   addEventListener(name, callback) { this.listeners[name] = callback; }
+  setAttribute() {}
+  querySelector() { return new Element('span'); }
   appendChild(child) { this.children.push(child); return child; }
   replaceChildren(...children) { this._text = ''; this.children = children; }
 }
@@ -28,8 +31,13 @@ function frontend() {
     return elements.get(id);
   };
   const phase3Buttons = ['global-importance-button', 'local-explanation-button', 'what-if-button', 'ablation-button', 'stability-button'].map(getElementById);
-  const document = { getElementById, querySelectorAll: () => phase3Buttons, createElement: tag => new Element(tag) };
-  const context = { document, console, URLSearchParams, FormData: class {}, fetch: async () => { throw new Error('Unexpected fetch'); } };
+  const document = {
+    getElementById,
+    querySelector: selector => selector === '.sidebar' ? new Element('sidebar') : null,
+    querySelectorAll: selector => selector === '#explainability button, #predictions button' ? phase3Buttons : [],
+    createElement: tag => new Element(tag),
+  };
+  const context = { document, console, URLSearchParams, FormData: class { append() {} }, fetch: async () => { throw new Error('Unexpected fetch'); } };
   const source = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
   vm.runInNewContext(source, context, { filename: 'frontend/app.js' });
   vm.runInContext(`activeRunId = '${'a'.repeat(32)}'`, context);
@@ -40,40 +48,72 @@ async function click(context, element) {
   await element.listeners.click();
 }
 
+test('renders Phase 1 results in the dashboard and enables Phase 2', async () => {
+  const { context, getElementById } = frontend();
+  getElementById('dataset-file').files = [{ name: 'sample.csv' }];
+  context.fetch = async url => String(url).endsWith('/upload')
+    ? { ok: true, json: async () => ({ file_name: 'sample.csv' }) }
+    : { ok: true, json: async () => ({
+      dataset: { file_name: 'sample.csv' },
+      profiling: {
+        dataset: { rows: 4, columns: 2, duplicate_rows: 1 },
+        columns: [
+          { column: 'signal', inferred_type: 'numeric', missing_count: 1, unique_count: 3, mean: 2, min: 1, max: 3 },
+          { column: 'target', inferred_type: 'categorical', missing_count: 0, unique_count: 2, most_frequent: 'yes' },
+        ],
+      },
+      quality: { missing_values: [{ column: 'signal', details: 'Missing values detected.' }] },
+      eda: { summary: { numeric_columns: ['signal'], categorical_columns: ['target'], datetime_columns: [] }, charts: [{ type: 'numeric_distribution', column: 'signal', path: 'reports/signal_dist.png' }] },
+    }) };
+
+  await click(context, getElementById('analyze-button'));
+
+  assert.equal(getElementById('metric-rows').textContent, '4');
+  assert.equal(getElementById('metric-columns').textContent, '2');
+  assert.equal(getElementById('metric-missing').textContent, '1');
+  assert.equal(getElementById('metric-duplicates').textContent, '1');
+  assert.match(getElementById('profile-content').textContent, /signal/);
+  assert.match(getElementById('quality-content').textContent, /Missing values detected/);
+  assert.match(getElementById('eda-content').textContent, /numeric distribution/);
+  assert.equal(getElementById('phase2-button').disabled, false);
+  assert.equal(getElementById('status').textContent, 'Analysis complete.');
+});
+
 test('renders global, local, stability and date what-if results', async () => {
   const { context, getElementById } = frontend();
   let response;
   context.fetch = async () => response;
   response = { ok: true, json: async () => ({ method: 'held-out grouped permutation importance', features: [{ rank: 1, feature: 'signal', mean: 0.42, std: 0.03 }], limitations: [] }) };
   await click(context, getElementById('global-importance-button'));
-  assert.match(getElementById('phase3-output').textContent, /signal/);
-  assert.match(getElementById('phase3-output').textContent, /0\.4200/);
+  assert.match(getElementById('explainability-content').textContent, /signal/);
+  assert.match(getElementById('explainability-content').textContent, /0\.4200/);
 
-  response = { ok: true, json: async () => ({ method: 'sampled Shapley', prediction: 21, baseline_output: 19, explained_output: 21, additivity_residual: 0, output_scale: 'model prediction', features: [{ feature: 'event_date', value: 'derived date features', contribution: 2, std: 0.2 }] }) };
+  response = { ok: true, json: async () => ({ method: 'sampled Shapley', prediction: 21, baseline_output: 19, explained_output: 21, additivity_residual: 0, output_scale: 'model prediction', configuration: { permutations: 16, background_rows: 16, estimated_model_predictions: 100, seed: 42 }, features: [{ feature: 'event_date', value: 'derived date features', contribution: 2, std: 0.2 }] }) };
   await click(context, getElementById('local-explanation-button'));
-  assert.match(getElementById('phase3-output').textContent, /event_date/);
-  assert.match(getElementById('phase3-output').textContent, /Prediction: 21/);
+  assert.match(getElementById('explainability-content').textContent, /event_date/);
+  assert.match(getElementById('explainability-content').textContent, /Prediction: 21/);
+  assert.match(getElementById('explainability-content').textContent, /16 permutations · 16 background rows · 100 estimated model predictions · seed 42/);
 
   getElementById('what-if-changes').value = '{"event_date":"2024-02-29"}';
   response = { ok: true, json: async () => ({ original_prediction: 21, modified_prediction: 23, prediction_difference: 2, difference_semantics: 'modified minus original prediction', original_input: { event_date: '2020-01-01' }, modified_input: { event_date: '2024-02-29' }, changed_features: ['event_date'], validation_status: 'valid', empirical_support: {} }) };
   await click(context, getElementById('what-if-button'));
-  assert.match(getElementById('phase3-output').textContent, /2020-01-01 → 2024-02-29/);
+  assert.match(getElementById('predictions-content').textContent, /2020-01-01 → 2024-02-29/);
 
   response = { ok: true, json: async () => ({ method: 'matched-fold stability', pairwise_spearman_mean: 0.9, pairwise_spearman_std: 0.1, top_k_overlap_mean: 0.8, top_k_overlap_std: 0.1, top_k: 3, folds_evaluated: 3 }) };
   await click(context, getElementById('stability-button'));
-  assert.match(getElementById('phase3-output').textContent, /Rank correlation/);
+  assert.match(getElementById('explainability-content').textContent, /Rank correlation/);
 
   response = { ok: true, json: async () => ({ method: 'matched-fold retraining', features: [{ feature: 'signal', baseline_mean: 0.8, baseline_std: 0.02, ablated_mean: 0.6, ablated_std: 0.04, metric_change: -0.2 }] }) };
   await click(context, getElementById('ablation-button'));
-  assert.match(getElementById('phase3-output').textContent, /Ablated mean/);
-  assert.match(getElementById('phase3-output').textContent, /signal/);
+  assert.match(getElementById('explainability-content').textContent, /Ablated mean/);
+  assert.match(getElementById('explainability-content').textContent, /signal/);
 });
 
 test('renders a useful response when explanation results are missing', async () => {
   const { context, getElementById } = frontend();
   context.fetch = async () => ({ ok: true, json: async () => ({ method: 'permutation', features: [], limitations: ['No feature rows returned'] }) });
   await click(context, getElementById('global-importance-button'));
-  assert.match(getElementById('phase3-output').textContent, /No feature rows returned/);
+  assert.match(getElementById('explainability-content').textContent, /No feature rows returned/);
 });
 
 test('renders API error responses in the Phase 3 panel', async () => {
@@ -81,7 +121,7 @@ test('renders API error responses in the Phase 3 panel', async () => {
   context.fetch = async () => ({ ok: false, json: async () => ({ detail: 'Invalid date value' }) });
   getElementById('what-if-changes').value = '{"event_date":"bad"}';
   await click(context, getElementById('what-if-button'));
-  assert.equal(getElementById('phase3-output').textContent, 'Error: Invalid date value');
+  assert.equal(getElementById('predictions-content').textContent, 'Error: Invalid date value');
 });
 
 test('hands classification and regression run IDs from Phase 2 to Phase 3 unchanged', async t => {

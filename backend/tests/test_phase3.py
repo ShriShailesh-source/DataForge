@@ -50,10 +50,17 @@ def test_global_local_what_if_ablation_and_stability(persisted_classification_ru
     importance = phase3.global_importance(run_id, repeats=3)
     assert importance["features"]
     assert importance["features"][0]["feature"] in {"signal", "segment", "noise"}
-    explanation = phase3.local_explanation(run_id, 0, permutations=4, background_rows=3)
+    explanation = phase3.local_explanation(run_id, 0)
     assert explanation["method"].startswith("model-agnostic sampled Shapley")
     assert explanation["features"]
     assert explanation["explained_output"] == pytest.approx(explanation["baseline_output"] + sum(item["contribution"] for item in explanation["features"]) + explanation["additivity_residual"])
+    assert explanation["permutations"] == phase3.LOCAL_EXPLANATION_DEFAULT_PERMUTATIONS
+    assert explanation["background_rows"] == phase3.LOCAL_EXPLANATION_DEFAULT_BACKGROUND_ROWS
+    assert explanation["configuration"]["training_rows"] > explanation["background_rows"]
+    assert explanation["configuration"]["estimated_model_predictions"] <= phase3.LOCAL_EXPLANATION_MAX_MODEL_PREDICTIONS
+    repeated = phase3.local_explanation(run_id, 0)
+    assert repeated["features"] == explanation["features"]
+    assert repeated["baseline_output"] == explanation["baseline_output"]
     scenario = phase3.what_if(run_id, 0, {"segment": "high"})
     assert scenario["validation_status"].startswith("valid marginal values")
     assert isinstance(scenario["empirical_support"]["within_empirical_support"], bool)
@@ -89,8 +96,20 @@ def test_phase3_api_json_responses(persisted_classification_run):
     run_id, _, _, _ = persisted_classification_run
     summary = routes.phase3_summary(run_id)
     importance = routes.phase3_global_importance(run_id, repeats=2)
+    default_request = routes.LocalExplanationRequest(row_index=0)
+    assert default_request.permutations == phase3.LOCAL_EXPLANATION_DEFAULT_PERMUTATIONS
+    assert default_request.background_rows == phase3.LOCAL_EXPLANATION_DEFAULT_BACKGROUND_ROWS
     local = routes.phase3_local_explanation(run_id, routes.LocalExplanationRequest(row_index=0, permutations=4, background_rows=2))
     json.dumps(jsonable_encoder({"summary": summary, "importance": importance, "local": local}))
+    with pytest.raises(HTTPException) as oversized:
+        routes.phase3_local_explanation(
+            run_id,
+            routes.LocalExplanationRequest(row_index=0, permutations=128, background_rows=64),
+        )
+    assert oversized.value.status_code == 422
+    assert "model predictions" in oversized.value.detail
+    assert "per-request limit of 5,000" in oversized.value.detail
+    assert "Try " in oversized.value.detail
     with pytest.raises(HTTPException) as unknown:
         routes.phase3_summary("not-a-run")
     assert unknown.value.status_code == 422
@@ -100,6 +119,17 @@ def test_phase3_api_json_responses(persisted_classification_run):
     with pytest.raises(HTTPException) as invalid_row:
         routes.phase3_local_explanation(run_id, routes.LocalExplanationRequest(row_index=1000))
     assert invalid_row.value.status_code == 422
+
+
+def test_local_explanation_reports_bounded_background_sampling(persisted_classification_run):
+    run_id, _, _, _ = persisted_classification_run
+    explanation = phase3.local_explanation(run_id, 0, permutations=4, background_rows=64, seed=9)
+    configuration = explanation["configuration"]
+    assert configuration["training_rows"] == 80
+    assert configuration["background_rows"] == 64
+    assert configuration["background_rows"] < configuration["training_rows"]
+    assert configuration["seed"] == 9
+    assert configuration["background_sampling"] == "uniform sample without replacement from training rows"
 
 
 @pytest.mark.parametrize("problem_type", ["classification", "regression"])

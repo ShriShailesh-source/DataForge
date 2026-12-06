@@ -26,8 +26,16 @@ logger = logging.getLogger(__name__)
 
 class LocalExplanationRequest(BaseModel):
     row_index: int = Field(ge=0)
-    permutations: int = Field(default=32, ge=4, le=128)
-    background_rows: int = Field(default=24, ge=2, le=64)
+    permutations: int = Field(
+        default=phase3.LOCAL_EXPLANATION_DEFAULT_PERMUTATIONS,
+        ge=phase3.LOCAL_EXPLANATION_MIN_PERMUTATIONS,
+        le=phase3.LOCAL_EXPLANATION_MAX_PERMUTATIONS,
+    )
+    background_rows: int = Field(
+        default=phase3.LOCAL_EXPLANATION_DEFAULT_BACKGROUND_ROWS,
+        ge=phase3.LOCAL_EXPLANATION_MIN_BACKGROUND_ROWS,
+        le=phase3.LOCAL_EXPLANATION_MAX_BACKGROUND_ROWS,
+    )
     seed: int = 42
 
 

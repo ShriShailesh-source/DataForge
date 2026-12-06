@@ -24,6 +24,13 @@ LIMITATIONS = [
     "Feature contributions describe this fitted model, not causal effects.",
     "Correlated features can share or distort importance.",
 ]
+LOCAL_EXPLANATION_DEFAULT_PERMUTATIONS = 16
+LOCAL_EXPLANATION_MIN_PERMUTATIONS = 4
+LOCAL_EXPLANATION_MAX_PERMUTATIONS = 128
+LOCAL_EXPLANATION_DEFAULT_BACKGROUND_ROWS = 16
+LOCAL_EXPLANATION_MIN_BACKGROUND_ROWS = 2
+LOCAL_EXPLANATION_MAX_BACKGROUND_ROWS = 64
+LOCAL_EXPLANATION_MAX_MODEL_PREDICTIONS = 5000
 
 
 def _json_scalar(value: Any) -> Any:
@@ -133,44 +140,93 @@ def _outputs(pipeline: Any, x: pd.DataFrame, classification: bool, class_index: 
     return np.asarray(pipeline.predict(x), dtype=float).reshape(-1)
 
 
-def local_explanation(run_id: str, row_index: int, *, permutations: int = 32, background_rows: int = 24, seed: int = 42) -> dict[str, Any]:
-    if not 4 <= permutations <= 128: raise ValueError("permutations must be between 4 and 128")
-    if not 2 <= background_rows <= 64: raise ValueError("background_rows must be between 2 and 64")
+def local_explanation(
+    run_id: str,
+    row_index: int,
+    *,
+    permutations: int = LOCAL_EXPLANATION_DEFAULT_PERMUTATIONS,
+    background_rows: int = LOCAL_EXPLANATION_DEFAULT_BACKGROUND_ROWS,
+    seed: int = 42,
+) -> dict[str, Any]:
+    if not LOCAL_EXPLANATION_MIN_PERMUTATIONS <= permutations <= LOCAL_EXPLANATION_MAX_PERMUTATIONS:
+        raise ValueError(
+            f"permutations must be between {LOCAL_EXPLANATION_MIN_PERMUTATIONS} and {LOCAL_EXPLANATION_MAX_PERMUTATIONS}"
+        )
+    if not LOCAL_EXPLANATION_MIN_BACKGROUND_ROWS <= background_rows <= LOCAL_EXPLANATION_MAX_BACKGROUND_ROWS:
+        raise ValueError(
+            f"background_rows must be between {LOCAL_EXPLANATION_MIN_BACKGROUND_ROWS} and {LOCAL_EXPLANATION_MAX_BACKGROUND_ROWS}"
+        )
     metadata, artifact = load_artifact(run_id)
     x_eval = artifact["x_test"]
     if not 0 <= row_index < len(x_eval): raise IndexError("row_index is outside the held-out evaluation rows")
+    x_train = artifact["x_train"]
+    if x_train.empty:
+        raise ValueError("The saved run has no training rows available for local explanations")
+    row = x_eval.iloc[[row_index]].copy()
+    groups = _groups(metadata, list(row.columns))
+    if not groups:
+        raise ValueError("The saved run has no explainable original feature groups")
+    sampled_background_rows = min(background_rows, len(x_train))
+    estimated_model_predictions = sampled_background_rows * (1 + len(groups) * permutations) + 1
+    if estimated_model_predictions > LOCAL_EXPLANATION_MAX_MODEL_PREDICTIONS:
+        max_permutations = min(
+            LOCAL_EXPLANATION_MAX_PERMUTATIONS,
+            ((LOCAL_EXPLANATION_MAX_MODEL_PREDICTIONS - 1) // sampled_background_rows - 1) // len(groups),
+        )
+        max_background_rows = min(
+            LOCAL_EXPLANATION_MAX_BACKGROUND_ROWS,
+            (LOCAL_EXPLANATION_MAX_MODEL_PREDICTIONS - 1) // (1 + len(groups) * permutations),
+        )
+        recommendations = []
+        if max_permutations >= LOCAL_EXPLANATION_MIN_PERMUTATIONS:
+            recommendations.append(
+                f"permutations <= {max_permutations} with {sampled_background_rows} background rows"
+            )
+        if max_background_rows >= LOCAL_EXPLANATION_MIN_BACKGROUND_ROWS:
+            recommendations.append(
+                f"background_rows <= {max_background_rows} with {permutations} permutations"
+            )
+        guidance = (
+            f"Try {' or '.join(recommendations)}."
+            if recommendations
+            else "This run has too many feature groups for the minimum supported settings."
+        )
+        raise ValueError(
+            f"Local explanation estimates {estimated_model_predictions:,} model predictions, exceeding the "
+            f"per-request limit of {LOCAL_EXPLANATION_MAX_MODEL_PREDICTIONS:,} for {len(groups)} feature groups. {guidance}"
+        )
+
     start = perf_counter()
     pipeline = artifact["pipeline"]
     classification = _problem(metadata)
-    row = x_eval.iloc[[row_index]].copy()
     if classification:
         if not hasattr(pipeline, "predict_proba"): raise NotImplementedError("Selected model does not support probability explanations.")
         classes = [str(item) for item in pipeline.classes_]
         probabilities = np.asarray(pipeline.predict_proba(row))[0]
         class_index = int(np.argmax(probabilities))
         predicted = classes[class_index]
+        predicted_output = float(probabilities[class_index])
         output_scale = "probability of selected predicted class"
     else:
         class_index = None
         classes = []
         predicted = float(pipeline.predict(row)[0])
+        predicted_output = predicted
         output_scale = "model prediction"
 
-    background = artifact["x_train"].sample(n=min(background_rows, len(artifact["x_train"])), random_state=seed)
-    groups = _groups(metadata, list(row.columns))
-    if len(groups) * permutations * min(background_rows, len(artifact["x_train"])) > 5000:
-        raise ValueError("Local explanation request is too large; lower permutations or background_rows")
+    background = x_train.sample(n=sampled_background_rows, random_state=seed)
     rng = np.random.default_rng(seed)
     contributions = {name: [] for name in groups}
     baselines = []
     for _, base in background.iterrows():
         baseline_row = pd.DataFrame([base.to_dict()], columns=background.columns)
-        baselines.append(float(_outputs(pipeline, baseline_row, classification, class_index)[0]))
+        baseline = float(_outputs(pipeline, baseline_row, classification, class_index)[0])
+        baselines.append(baseline)
         for _ in range(permutations):
             order = list(groups)
             rng.shuffle(order)
             current = baseline_row.copy()
-            before = float(_outputs(pipeline, current, classification, class_index)[0])
+            before = baseline
             for feature in order:
                 fields = groups[feature]
                 for field in fields:
@@ -178,13 +234,42 @@ def local_explanation(run_id: str, row_index: int, *, permutations: int = 32, ba
                 after = float(_outputs(pipeline, current, classification, class_index)[0])
                 contributions[feature].append(after - before)
                 before = after
-    predicted_output = float(_outputs(pipeline, row, classification, class_index)[0])
     baseline_output = float(np.mean(baselines))
     feature_values = []
     for name, values in contributions.items():
         feature_values.append({"feature": name, "value": _json_scalar(row.iloc[0][groups[name][0]]) if len(groups[name]) == 1 else "derived date features", "contribution": float(np.mean(values)), "std": float(np.std(values, ddof=1)) if len(values) > 1 else 0.0})
     feature_values.sort(key=lambda item: abs(item["contribution"]), reverse=True)
-    return {"run_id": run_id, "row_index": row_index, "method": "model-agnostic sampled Shapley values over original feature groups", "model": metadata["selected_model"], "target": metadata["target"], "problem_type": metadata["problem_type"], "prediction": predicted, "class_probabilities": {name: float(probabilities[i]) for i, name in enumerate(classes)} if classification else None, "explained_class": predicted if classification else None, "output_scale": output_scale, "baseline_output": baseline_output, "explained_output": predicted_output, "additivity_residual": predicted_output - (baseline_output + sum(item["contribution"] for item in feature_values)), "features": feature_values, "permutations": permutations, "background_rows": len(background), "computation_seconds": round(perf_counter() - start, 6), "limitations": LIMITATIONS + ["Sampled Shapley values depend on the training-background sample and feature dependence assumptions."]}
+    return {
+        "run_id": run_id,
+        "row_index": row_index,
+        "method": "model-agnostic sampled Shapley values over original feature groups",
+        "model": metadata["selected_model"],
+        "target": metadata["target"],
+        "problem_type": metadata["problem_type"],
+        "prediction": predicted,
+        "class_probabilities": {name: float(probabilities[i]) for i, name in enumerate(classes)} if classification else None,
+        "explained_class": predicted if classification else None,
+        "output_scale": output_scale,
+        "baseline_output": baseline_output,
+        "explained_output": predicted_output,
+        "additivity_residual": predicted_output - (baseline_output + sum(item["contribution"] for item in feature_values)),
+        "features": feature_values,
+        "permutations": permutations,
+        "background_rows": len(background),
+        "computation_seconds": round(perf_counter() - start, 6),
+        "configuration": {
+            "permutations": permutations,
+            "requested_background_rows": background_rows,
+            "background_rows": len(background),
+            "training_rows": len(x_train),
+            "feature_groups": len(groups),
+            "estimated_model_predictions": estimated_model_predictions,
+            "maximum_model_predictions": LOCAL_EXPLANATION_MAX_MODEL_PREDICTIONS,
+            "seed": seed,
+            "background_sampling": "uniform sample without replacement from training rows",
+        },
+        "limitations": LIMITATIONS + ["Sampled Shapley values depend on the training-background sample and feature dependence assumptions."],
+    }
 
 
 def what_if(run_id: str, row_index: int, changes: dict[str, Any]) -> dict[str, Any]:
