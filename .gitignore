@@ -6,3 +6,5 @@ __pycache__/
 .DS_Store
 *.log
 backend/.pytest_cache/
+.venv312/
+artifacts/

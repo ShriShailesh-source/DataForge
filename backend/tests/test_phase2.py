@@ -64,7 +64,12 @@ def test_phase2_api_endpoint(tmp_path, monkeypatch):
     dataset_dir.mkdir()
     pd.DataFrame({"x": range(40), "Outcome": [0, 1] * 20}).to_csv(dataset_dir / "demo.csv", index=False)
     monkeypatch.setattr(routes, "DATASET_DIR", dataset_dir)
-    monkeypatch.setattr(routes, "run_benchmark", lambda *args, **kwargs: {"status": "complete", "best_model": "test baseline"})
+    monkeypatch.setattr(routes, "run_benchmark", lambda *args, **kwargs: {"status": "complete", "best_model": "test baseline", "selected_target": "Outcome", "_artifact": {}})
+    def persist_stub(**kwargs):
+        kwargs["result"].pop("_artifact")
+        return {"run_id": "a" * 32}
+    monkeypatch.setattr(routes, "create_run", persist_stub)
     response = routes.analyze_phase2(file_name="demo.csv", target="Outcome")
     assert response["status"] == "complete"
+    assert response["run_id"] == "a" * 32
     assert routes.phase2_best_model(file_name="demo.csv")["best_model"] == "test baseline"

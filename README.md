@@ -87,7 +87,44 @@ The default split is 80/20 with random seed 42. Classification uses stratificati
 
 After uploading a dataset (or running Phase 1), run `POST /phase2/analyze?file_name=sample.csv`. Optional parameters are `target`, `test_size` (0.1–0.5), and `random_state`. Results are available at `/phase2/targets`, `/phase2/problem-type`, `/phase2/features`, `/phase2/benchmark`, `/phase2/best-model`, and `/phase2/report`, with the same `file_name` query parameter. The browser UI has a Phase 2 panel and optional target override.
 
-Known limitations: this is a small set of baseline estimators, with no hyperparameter search, time-aware split, high-cardinality encoding strategy, explainability, or causal analysis. Heuristic detection can be uncertain, especially for small or unusually structured datasets. Benchmarks require at least 10 rows and two examples per class.
+Known Phase 2 limitations: this is a small set of baseline estimators, with no hyperparameter search, time-aware split, or high-cardinality encoding strategy. Heuristic detection can be uncertain, especially for small or unusually structured datasets. Benchmarks require at least 10 rows and two examples per class. Feature exclusion heuristics inspect the full dataset before splitting, so the pipeline should not be described as completely leakage-proof.
+
+## Phase 3: explainability and reproducible runs
+
+Phase 3 uses the exact winning fitted preprocessing-plus-estimator pipeline from Phase 2. Every completed Phase 2 benchmark now stores a reproducible run and adds `run_id` to its response. `POST /phase3/analyze` is also available to run the Phase 2 benchmark and create the same artifact.
+
+### Run lifecycle and artifacts
+
+The application generates a unique 32-character run ID. It stores trusted application-generated artifacts under `artifacts/runs/<run_id>/` (override the root with `DATAFORGE_RUNS_DIR`):
+
+- `metadata.json`: dataset SHA-256, timestamp, target, problem type, selected model/configuration, preprocessing/split/CV configuration, package versions, feature groups and run status.
+- `metrics.json`: the Phase 2 benchmark result.
+- `feature_mapping.json`: original feature groups and their engineered inputs.
+- `model.joblib`: the fitted pipeline plus train/evaluation data and matched CV fold indices required by Phase 3.
+
+Writes stage in a temporary directory and rename into the run directory after serialization. The API loads artifacts only from the application-owned run directory. Joblib is a pickle-based format: artifacts must remain trusted and must never be loaded from user uploads. The artifact includes dataset rows from the training and held-out splits; protect the artifacts directory accordingly.
+
+### Phase 3 API
+
+- `POST /phase3/analyze?file_name=...&target=...` runs Phase 2 and persists the run.
+- `GET /phase3/{run_id}/summary` returns provenance and benchmark metadata.
+- `GET /phase3/{run_id}/global-importance?repeats=10&seed=42` computes repeated grouped permutation importance on held-out evaluation rows using weighted F1 for classification or negative RMSE scoring for regression.
+- `POST /phase3/{run_id}/local-explanation` accepts `{"row_index": 0, "permutations": 32, "background_rows": 24, "seed": 42}`. It reports a predicted output, baseline output, class probabilities where available, grouped sampled Shapley contributions, additivity residual, and runtime. The output is a probability of the predicted class for classifiers and the prediction value for regressors.
+- `POST /phase3/{run_id}/what-if` accepts `{"row_index": 0, "changes": {"age": 40}}`. Numeric changes must be finite and within the training range; categorical changes must have been observed in training. Original date/time columns can be edited with a valid date string (prefer ISO `YYYY-MM-DD`); their year, month, day, and weekday inputs are regenerated together. The response displays the original and modified raw input dates and compares predictions from the same saved fitted pipeline. Derived date parts are not independently editable. Older saved artifacts without raw input rows can still analyze existing features but cannot provide original date text.
+- `POST /phase3/{run_id}/ablation` accepts optional `features` and `max_features` (1–10). It retrains the selected estimator configuration without each original feature group on the exact same saved CV folds and reports baseline/ablated mean, standard deviation, metric delta and runtime.
+- `GET /phase3/{run_id}/stability?repeats=3&top_k=5&seed=42` refits on matched CV folds and reports pairwise Spearman rank correlation and top-k overlap for grouped permutation importance.
+
+Unknown runs, corrupted artifacts, unsupported operations, and invalid values return explicit HTTP errors. The browser Phase 3 panel becomes available after a completed Phase 2 run and displays the corresponding real API result. API routes can also be explored at `/docs`.
+
+### Interpretation and limitations
+
+Permutation importance measures held-out score reduction after shuffling a feature group. Correlated features can divide or distort importance. Local explanations use a bounded, model-agnostic sampled Shapley estimator over original feature groups with training rows as the background; this is not the SHAP package’s TreeExplainer, and sampling/background choices plus feature dependence affect attributions. Contributions explain model outputs, not causes. What-if outputs describe how this fitted model responds to edited values; they do not guarantee real-world outcomes. Scenario validation checks feature types, known categories, univariate numeric ranges, and flags unusual joint combinations using a sampled nearest-neighbour heuristic; that heuristic is not a domain-validity guarantee. Explanation stability measures ranking variability, which is distinct from prediction accuracy. Local, global, and stability requests enforce feature-count/operation limits and run synchronously. Large ablations or datasets may still need background job handling later.
+
+### Tests and research evaluation
+
+Run backend tests with `pytest backend/tests -q` and the dependency-free frontend renderer checks with `node --test frontend/tests/phase3.test.js`. The suite includes artifact reload and prediction consistency, classification and regression responses, unsupported explanations, missing Phase 3 results, API errors, and valid/invalid original-date scenarios. On Windows installations where scikit-learn intermittently fails while initializing its bundled OpenMP `vcomp140.dll` during pytest collection (WinError 1114), no dependency change is needed: use `python -c "import sklearn, pytest, sys; sys.exit(pytest.main(['backend/tests', '-q']))"` to load scikit-learn before pytest. This is an environment/runtime workaround; it does not mask test failures. The synthetic research suite covers strong and weak signal, correlated redundant inputs, nonlinear signal, irrelevant noise, categorical signal, missing values, and a target-derived proxy. Run it with `python -m backend.evaluation.phase3_research --rows 400 --seed 42 --output reports/phase3_research_results.json`; it records runtime and Python `tracemalloc` peak (excluding native-library memory).
+
+Run the public benchmark procedure with `python -m backend.evaluation.public_benchmarks --seed 42 --output backend/evaluation/results/phase3_public_benchmarks.json`. It uses scikit-learn's local breast cancer classification and diabetes regression datasets, without external downloads, and records selected-model test/CV metrics, grouped global permutation importance, explanation stability, and runtime in JSON. The stored result is one reproducible seed/configuration run; runtime depends on the machine and software environment. These small, curated datasets do not establish generalization to production data, and feature importance/stability depend on the fitted model and sampled rows. No broader scientific or uniqueness claim follows from this benchmark.
 
 ## Tests
 
