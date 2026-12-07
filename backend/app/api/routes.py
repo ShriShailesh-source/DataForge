@@ -11,6 +11,7 @@ from backend.app.cleaning.cleaner import clean_dataset
 from backend.app.eda.eda import generate_eda
 from backend.app.ingestion.loader import load_dataset
 from backend.app.profiling.profile import profile_dataset
+from backend.app.profiling.visuals import visual_summary
 from backend.app.quality.quality import run_quality_checks
 from backend.app.reports.report import generate_report
 from backend.app.ml.benchmark import run_benchmark
@@ -116,6 +117,7 @@ async def analyze_dataset(file_name: str) -> dict[str, Any]:
         # The loader's internal DataFrame is used for processing but is not JSON serializable.
         "dataset": {key: value for key, value in result.items() if key != "dataframe"},
         "profiling": profile,
+        "visuals": visual_summary(df),
         "quality": quality,
         "eda": eda,
         "report": report,
@@ -135,6 +137,17 @@ async def get_report(file_name: str) -> dict[str, Any]:
 
     result = load_dataset(dataset_path)
     return generate_report(result["dataframe"])
+
+
+@router.get("/visuals/summary")
+def dataset_visual_summary(file_name: str, top_n: int = 10) -> dict[str, Any]:
+    """Bounded chart data for one named dataset; never returns source rows."""
+    if not 1 <= top_n <= 50:
+        raise HTTPException(status_code=422, detail="top_n must be between 1 and 50")
+    dataset_path = DATASET_DIR / Path(file_name).name
+    if Path(file_name).name != file_name or not dataset_path.is_file():
+        raise HTTPException(status_code=404, detail="Dataset not found")
+    return visual_summary(load_dataset(dataset_path)["dataframe"], top_n=top_n)
 
 
 @router.post("/phase2/analyze")
@@ -173,6 +186,14 @@ def phase3_summary(run_id: str) -> dict[str, Any]:
     try:
         metadata = load_metadata(run_id)
         return {key: metadata[key] for key in ("run_id", "dataset_filename", "dataset_sha256", "created_at", "target", "problem_type", "selected_model", "model_configuration", "preprocessing_configuration", "original_feature_names", "model_input_feature_names", "transformed_feature_names", "transformed_feature_mapping", "encoded_feature_mapping", "excluded_features", "split_configuration", "cross_validation_configuration", "package_versions", "status")} | {"benchmark_metrics": metadata["benchmark_metrics"]}
+    except Exception as exc:
+        raise _phase3_error(exc) from exc
+
+
+@router.get("/phase3/{run_id}/input-schema")
+def phase3_input_schema(run_id: str) -> dict[str, Any]:
+    try:
+        return phase3.what_if_schema(run_id)
     except Exception as exc:
         raise _phase3_error(exc) from exc
 

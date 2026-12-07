@@ -20,6 +20,24 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from backend.app.ml.benchmark import derive_datetime_features
 from backend.app.ml.runs import load_artifact
 
+
+def what_if_schema(run_id: str) -> dict[str, Any]:
+    """Expose editable input domains from the selected saved run only."""
+    metadata, artifact = load_artifact(run_id)
+    frame = artifact["x_train_original"]
+    features = []
+    for name in frame.columns:
+        series = frame[name].dropna()
+        if pd.api.types.is_bool_dtype(frame[name]):
+            features.append({"name": str(name), "type": "boolean", "values": [False, True]})
+        elif pd.api.types.is_numeric_dtype(frame[name]):
+            features.append({"name": str(name), "type": "numeric", "min": float(series.min()) if len(series) else None, "max": float(series.max()) if len(series) else None, "median": float(series.median()) if len(series) else None})
+        elif pd.api.types.is_datetime64_any_dtype(frame[name]) or "date" in str(name).lower() or "time" in str(name).lower():
+            features.append({"name": str(name), "type": "date", "values": sorted(series.astype(str).unique().tolist())[:100]})
+        else:
+            features.append({"name": str(name), "type": "categorical", "values": sorted(series.astype(str).unique().tolist())[:100]})
+    return {"run_id": metadata["run_id"], "dataset_filename": metadata["dataset_filename"], "target": metadata["target"], "problem_type": metadata["problem_type"], "features": features}
+
 LIMITATIONS = [
     "Feature contributions describe this fitted model, not causal effects.",
     "Correlated features can share or distort importance.",
